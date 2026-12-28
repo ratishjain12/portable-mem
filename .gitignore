@@ -1,5 +1,43 @@
+# Secrets: real env files never leave the machine; the template does.
 .env
-.venv/
+.env.*
+!.env.example
+
+# Python
 __pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Frontend
+node_modules/
+web/dist/
+*.tsbuildinfo
+.vite/
+
+# Local data: memory databases, local Qdrant storage, model caches
 *.db
 *.db-*
+*.sqlite
+*.sqlite3
+qdrant_storage/
+local_cache/
+
+# Logs
+*.log
+logs/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
