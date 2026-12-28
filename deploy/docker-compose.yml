@@ -1,0 +1,58 @@
+# Self-hosted portable-mem: the app plus Postgres (memories and vectors in one
+# database). See docs/self-hosting.md.
+#
+#   cp .env.example .env    # then fill it in
+#   docker compose --profile tls up -d     # with automatic HTTPS (Caddy)
+#   docker compose up -d                   # behind your own proxy / load balancer
+services:
+  app:
+    image: ghcr.io/ratishjain12/portable-mem:${PORTABLE_MEM_VERSION:-latest}
+    build: ..
+    env_file: .env
+    environment:
+      PORTABLE_MEM_STORE: postgres
+      PORTABLE_MEM_STORE_URL: postgresql://mem:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/mem
+      PORTABLE_MEM_VECTOR: pgvector
+      # Only Caddy or your proxy can reach the app, so trust its forwarded headers.
+      PORTABLE_MEM_FORWARDED_ALLOW_IPS: "*"
+    # Published on loopback for a proxy running on the host; Caddy uses the
+    # compose network instead.
+    ports: ["127.0.0.1:${PORTABLE_MEM_PORT:-8765}:8765"]
+    # Lets the app reach services on the host, e.g. a local Ollama, on Linux too.
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: mem
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: mem
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mem -d mem"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  caddy:
+    profiles: [tls]
+    image: caddy:2
+    environment:
+      PORTABLE_MEM_PUBLIC_URL: ${PORTABLE_MEM_PUBLIC_URL:?set PORTABLE_MEM_PUBLIC_URL in .env}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

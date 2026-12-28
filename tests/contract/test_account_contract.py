@@ -10,11 +10,12 @@ def test_local_user_exists(store):
 
 
 def test_identity_creates_user_once(store):
+    assert store.find_identity("https://idp", "sub-1") is None
     first = store.user_for_identity("https://idp", "sub-1", "a@example.com", "A")
     again = store.user_for_identity("https://idp", "sub-1", "changed@example.com", "A")
     other_issuer = store.user_for_identity("https://other-idp", "sub-1", "a@example.com", "A")
 
-    assert first.id == again.id
+    assert first.id == again.id == store.find_identity("https://idp", "sub-1").id
     assert first.email == "a@example.com"
     # Same email at another provider is a different account: never linked.
     assert other_issuer.id != first.id

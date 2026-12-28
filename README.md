@@ -2,6 +2,17 @@
 
 A portable memory layer for AI agents, exposed over MCP. Every agent you connect shares the same memory; storage, vector search and embeddings are swappable adapters.
 
+## Self-host
+
+One container (MCP, dashboard, API) plus Postgres, with optional automatic HTTPS:
+
+```bash
+cd deploy && cp .env.example .env   # fill in: Postgres password, embeddings API, public URL, auth
+docker compose --profile tls up -d
+```
+
+Embeddings come from any OpenAI-compatible API; no model runs or downloads on the server. Full guide, including identity provider setup, backups and upgrades: [docs/self-hosting.md](docs/self-hosting.md).
+
 ## Run
 
 ```bash
@@ -56,7 +67,7 @@ Copy `.env.example` to `.env` and run with `uv run --env-file .env portable-mem 
 | `PORTABLE_MEM_VECTOR_URL` | store URL; qdrant: `http://localhost:6333` | qdrant also takes `:memory:` or a directory |
 | `PORTABLE_MEM_QDRANT_COLLECTION` | `portable_mem` | |
 | `QDRANT_API_KEY` | | Qdrant Cloud |
-| `PORTABLE_MEM_EMBEDDER` | `fastembed:BAAI/bge-small-en-v1.5` | `<provider>:<model>` |
+| `PORTABLE_MEM_EMBEDDER` | `fastembed:BAAI/bge-small-en-v1.5` | `<provider>:<model>`; `fastembed` is local (extra `fastembed`, in the dev group), `openai` any OpenAI-compatible API |
 | `OPENAI_BASE_URL`, `OPENAI_API_KEY` | `https://api.openai.com/v1` | for `openai:` embedders |
 | `PORTABLE_MEM_AGENT` | client's self-reported name | stdio only: the agent recorded for this client. Over HTTP the token decides |
 | `PORTABLE_MEM_AUTH` | `none` | `none` (local) · `token` (API tokens) · `oidc` (API tokens + OAuth) |
@@ -65,6 +76,8 @@ Copy `.env.example` to `.env` and run with `uv run --env-file .env portable-mem 
 | `PORTABLE_MEM_OIDC_CLIENT_ID`, `_CLIENT_SECRET` | | the dashboard's OIDC client |
 | `PORTABLE_MEM_OIDC_AUDIENCE` | `<public url>/mcp` | audience MCP access tokens must carry |
 | `PORTABLE_MEM_SESSION_SECRET` | | signs the short-lived login cookie (`oidc`) |
+| `PORTABLE_MEM_ALLOWED_EMAIL_DOMAINS` | anyone | `oidc`: domains whose verified emails may create an account, e.g. `acme.com,acme.io` |
+| `PORTABLE_MEM_FORWARDED_ALLOW_IPS` | `127.0.0.1` | proxies whose `X-Forwarded-*` headers are trusted |
 
 Postgres + pgvector, or any store with Qdrant:
 
@@ -138,7 +151,7 @@ Integrations come from two places: `memories.agent` (who wrote what) and the `ac
 
 ### Auth modes
 
-**`none`** (default): local only. Everything belongs to the local user and nobody signs in, so it binds to `127.0.0.1` and checks `Host` headers.
+**`none`** (default): local only. Everything belongs to the local user and nobody signs in, so it binds to `127.0.0.1` and checks `Host` headers; it refuses to start on any other address.
 
 **`token`**: personal API tokens, no identity provider needed. Each token is bound to a user and an agent name:
 
@@ -150,7 +163,7 @@ PORTABLE_MEM_AUTH=token PORTABLE_MEM_PUBLIC_URL=https://mem.example.com uv run p
 
 Agents send `Authorization: Bearer pm_...` to `/mcp`; the dashboard signs in with a (non-read-only) token. `--read-only` tokens can recall but not remember or forget. Tokens can also be created and revoked in the dashboard.
 
-**`oidc`**: everything in `token`, plus OAuth through any OpenID Connect provider (Auth0, WorkOS, Keycloak, ...), where sign-in methods like Google or GitHub are configured. The dashboard signs in through the provider; MCP clients that only speak OAuth discover it at `/.well-known/oauth-protected-resource/mcp`. Users are created on first sign-in. The provider must support registration for MCP clients (dynamic client registration or client ID metadata documents) and issue access tokens with audience `PORTABLE_MEM_OIDC_AUDIENCE`.
+**`oidc`**: everything in `token`, plus OAuth through any OpenID Connect provider (Auth0, WorkOS, Keycloak, ...), where sign-in methods like Google or GitHub are configured. The dashboard signs in through the provider; MCP clients that only speak OAuth discover it at `/.well-known/oauth-protected-resource/mcp`. Users are created on first sign-in; set `PORTABLE_MEM_ALLOWED_EMAIL_DOMAINS` to limit that to your organization. The provider must support registration for MCP clients (dynamic client registration or client ID metadata documents) and issue access tokens with audience `PORTABLE_MEM_OIDC_AUDIENCE`.
 
 Remote clients:
 

@@ -22,7 +22,7 @@ Tools never take identity as an argument. A model fills in arguments, and a mode
 |---|---|---|
 | stdio | the local user | `PORTABLE_MEM_AGENT`, else the client's `clientInfo.name` |
 | HTTP, API token | the token's user | the agent bound to the token |
-| HTTP, OAuth token | the user for (issuer, `sub`), created on first sign-in | the client's domain when its `client_id` is an https URL (verified); else `clientInfo.name`; else the `client_id` |
+| HTTP, OAuth token | the user for (issuer, `sub`), created on first sign-in if `PORTABLE_MEM_ALLOWED_EMAIL_DOMAINS` admits its verified email | the client's domain when its `client_id` is an https URL (verified); else `clientInfo.name`; else the `client_id` |
 | Dashboard | the signed-in user | `dashboard` |
 
 `clientInfo` is what a client sends in the MCP handshake. The host sets it, not the model, but it's self-reported, so it's used as a label and never for access decisions.

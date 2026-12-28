@@ -13,6 +13,7 @@ app.py), plus admin commands.
 import argparse
 import json
 import logging
+import os
 import sys
 
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -158,7 +159,15 @@ def main() -> None:
         from app import create_http_app
 
         settings = load_settings()
-        uvicorn.run(create_http_app(build_service(), settings, bind_host=args.host), host=args.host, port=args.port)
+        uvicorn.run(
+            create_http_app(build_service(), settings, bind_host=args.host),
+            host=args.host,
+            port=args.port,
+            # Behind a TLS proxy, trust its X-Forwarded-* headers so the
+            # client's address and scheme are the real ones.
+            proxy_headers=True,
+            forwarded_allow_ips=os.environ.get("PORTABLE_MEM_FORWARDED_ALLOW_IPS", "127.0.0.1"),
+        )
     elif command == "reindex":
         print(f"reindexed {build_service(check_index=False).reindex()} memories", file=sys.stderr)
     elif command == "user":

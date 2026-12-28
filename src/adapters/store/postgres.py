@@ -263,12 +263,15 @@ class PostgresStore:
         ).fetchone()
         return _user(row)
 
-    def user_for_identity(self, issuer: str, subject: str, email: str | None, name: str | None) -> User:
+    def find_identity(self, issuer: str, subject: str) -> User | None:
         row = self.conn.execute(
             "SELECT user_id FROM identities WHERE issuer = %s AND subject = %s", (issuer, subject)
         ).fetchone()
-        if row:
-            return self.get_user(row["user_id"])
+        return self.get_user(row["user_id"]) if row else None
+
+    def user_for_identity(self, issuer: str, subject: str, email: str | None, name: str | None) -> User:
+        if existing := self.find_identity(issuer, subject):
+            return existing
         user = self.create_user(email, name)
         # Two first sign-ins racing: the primary key keeps one identity and
         # the loser's freshly created user stays unused.

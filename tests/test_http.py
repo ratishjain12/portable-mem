@@ -8,6 +8,7 @@ import socket
 import threading
 import time
 from contextlib import contextmanager
+from dataclasses import replace
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -25,6 +26,7 @@ from config import Settings
 from fake_oidc import ISSUER, FakeIssuer
 from memory import MemoryService
 from models import LOCAL_USER, NewMemory
+from test_auth import mail
 
 PUBLIC = "http://127.0.0.1"
 CSRF = {"x-pm-csrf": "1"}
@@ -263,6 +265,27 @@ def test_oidc_sign_in_flow(service, issuer):
 
     me = client.get("/api/me").json()
     assert me["user"]["email"] == "me@example.com" and me["auth"] == "oidc"
+
+
+def test_oidc_callback_refuses_disallowed_domain(service, issuer):
+    settings = replace(oidc_settings("http://testserver"), allowed_email_domains=("acme.com",))
+    oidc = issuer.provider()
+    client = TestClient(create_app(service, settings, TokenVerifier(service.store, oidc), oidc), follow_redirects=False)
+    params = {k: v[0] for k, v in parse_qs(urlparse(client.get("/auth/login").headers["location"]).query).items()}
+
+    issuer.next_id_token = issuer.token(
+        sub="google|7", aud="dashboard-client", nonce=params["nonce"], email=mail("eve", "gmail.com"), email_verified=True
+    )
+    res = client.get("/auth/callback", params={"code": "c", "state": params["state"]})
+    assert res.status_code == 403 and mail("eve", "gmail.com") in res.json()["detail"]
+    assert service.store.find_identity(ISSUER, "google|7") is None
+
+
+def test_healthz_and_refuses_open_network_bind(service):
+    with serve(create_http_app(service, Settings(auth="token"))) as url:
+        assert httpx.get(f"{url}/healthz").json() == {"status": "ok"}
+    with pytest.raises(ValueError, match="PORTABLE_MEM_AUTH=none"):
+        create_http_app(service, Settings(), bind_host="0.0.0.0")
 
 
 def test_oidc_callback_rejects_wrong_nonce(service, issuer):

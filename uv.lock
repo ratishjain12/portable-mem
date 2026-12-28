@@ -1085,12 +1085,14 @@ name = "portable-mem"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "fastembed" },
     { name = "mcp" },
     { name = "sqlite-vec" },
 ]
 
 [package.optional-dependencies]
+fastembed = [
+    { name = "fastembed" },
+]
 http = [
     { name = "fastapi" },
     { name = "httpx" },
@@ -1110,6 +1112,7 @@ qdrant = [
 [package.dev-dependencies]
 dev = [
     { name = "fastapi" },
+    { name = "fastembed" },
     { name = "httpx" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyjwt", extra = ["crypto"] },
@@ -1121,7 +1124,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", marker = "extra == 'http'", specifier = ">=0.168.4" },
-    { name = "fastembed", specifier = ">=0.10.0" },
+    { name = "fastembed", marker = "extra == 'fastembed'", specifier = ">=0.10.0" },
     { name = "httpx", marker = "extra == 'http'", specifier = ">=0.29.0" },
     { name = "httpx", marker = "extra == 'openai'", specifier = ">=0.29.0" },
     { name = "mcp", specifier = ">=2.4.1" },
@@ -1131,11 +1134,12 @@ requires-dist = [
     { name = "sqlite-vec", specifier = ">=0.1.9" },
     { name = "uvicorn", marker = "extra == 'http'", specifier = ">=0.58.0" },
 ]
-provides-extras = ["openai", "postgres", "qdrant", "http"]
+provides-extras = ["fastembed", "openai", "postgres", "qdrant", "http"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "fastapi", specifier = ">=0.168.4" },
+    { name = "fastembed", specifier = ">=0.10.0" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3.11" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1" },

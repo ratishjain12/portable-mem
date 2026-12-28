@@ -18,7 +18,7 @@ import httpx
 import jwt
 from mcp.server.auth.provider import AccessToken
 
-from models import LOCAL_USER, Caller
+from models import LOCAL_USER, Caller, User
 from ports import AccountStore
 from tokens import API_TOKEN_PREFIX
 
@@ -121,14 +121,42 @@ def can_write(scopes: list[str]) -> bool:
     return True
 
 
+class NotAdmitted(PermissionError):
+    pass
+
+
+def admit(accounts: AccountStore, claims: dict, allowed_domains: tuple[str, ...] = ()) -> User:
+    """The account for a verified OIDC identity. An identity seen before is let
+    in; a new one may create an account only with a verified email in an
+    allowed domain, when domains are configured. Otherwise anyone who can sign
+    in at the issuer (any Google account, say) would get an account.
+    Removing someone is the identity provider's job: it stops issuing them tokens."""
+    if user := accounts.find_identity(claims["iss"], claims["sub"]):
+        return user
+    if allowed_domains:
+        email = str(claims.get("email") or "").lower()
+        # Some providers (Cognito) send the boolean as a string.
+        verified = claims.get("email_verified") in (True, "true")
+        if not verified or email.rpartition("@")[2] not in allowed_domains:
+            raise NotAdmitted(f"{email or 'this account'} is not allowed on this server")
+    return accounts.user_for_identity(claims["iss"], claims["sub"], claims.get("email"), claims.get("name"))
+
+
 class TokenVerifier:
     """Implements the MCP SDK's TokenVerifier protocol, so the SDK checks every
     request to /mcp with it; the dashboard API calls `verify` directly."""
 
-    def __init__(self, accounts: AccountStore, oidc: OIDCProvider | None = None, audience: str | None = None):
+    def __init__(
+        self,
+        accounts: AccountStore,
+        oidc: OIDCProvider | None = None,
+        audience: str | None = None,
+        allowed_domains: tuple[str, ...] = (),
+    ):
         self.accounts = accounts
         self.oidc = oidc
         self.audience = audience
+        self.allowed_domains = allowed_domains
 
     async def verify_token(self, token: str) -> AccessToken | None:
         return self.verify(token)
@@ -149,10 +177,12 @@ class TokenVerifier:
             return None
         try:
             claims = self.oidc.verify(token, self.audience)
+            # Access tokens often carry no email; such a user signs in to the
+            # dashboard once (ID token, with email) before connecting agents.
+            user = admit(self.accounts, claims, self.allowed_domains)
         except Exception as e:
             log.info("rejected access token: %s", e)
             return None
-        user = self.accounts.user_for_identity(claims["iss"], claims["sub"], claims.get("email"), claims.get("name"))
         client_id = str(claims.get("client_id") or claims.get("azp") or "unknown")
         scopes = claims["scope"].split() if isinstance(claims.get("scope"), str) else list(claims.get("scp") or [])
         return AccessToken(

@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from auth import OIDCProvider, TokenVerifier, caller_for
+from auth import NotAdmitted, OIDCProvider, TokenVerifier, admit, caller_for
 from config import Settings
 from memory import MemoryService
 from models import KINDS, LOCAL_USER, Caller, Filter, NewActivity
@@ -259,7 +259,10 @@ def create_app(
             claims = oidc.verify(tokens["id_token"], audience=settings.oidc_client_id, nonce=attempt["nonce"])
         except Exception as e:
             raise HTTPException(400, "sign-in failed: could not verify the identity provider's response") from e
-        user = accounts.user_for_identity(claims["iss"], claims["sub"], claims.get("email"), claims.get("name"))
+        try:
+            user = admit(accounts, claims, settings.allowed_email_domains)
+        except NotAdmitted as e:
+            raise HTTPException(403, f"sign-in refused: {e}") from e
         response = RedirectResponse("/", status_code=303)
         set_session(response, user.id)
         response.delete_cookie(LOGIN_COOKIE)

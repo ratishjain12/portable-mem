@@ -87,6 +87,10 @@ class AccountStore(Protocol):
 
     def create_user(self, email: str | None = None, name: str | None = None) -> User: ...
 
+    def find_identity(self, issuer: str, subject: str) -> User | None:
+        """The user already signed in as (issuer, subject), without creating one."""
+        ...
+
     def user_for_identity(self, issuer: str, subject: str, email: str | None, name: str | None) -> User:
         """The user signed in as (issuer, subject), created on first sign-in.
         Identities are never linked by email: an unverified email at one

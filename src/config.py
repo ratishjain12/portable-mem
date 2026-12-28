@@ -22,11 +22,14 @@ PORTABLE_MEM_PUBLIC_URL   https://mem.example.com (required for oidc)
 PORTABLE_MEM_OIDC_ISSUER, PORTABLE_MEM_OIDC_CLIENT_ID, PORTABLE_MEM_OIDC_CLIENT_SECRET
 PORTABLE_MEM_OIDC_AUDIENCE  audience of MCP access tokens; default <public url>/mcp
 PORTABLE_MEM_SESSION_SECRET signs the short-lived OIDC login cookie (oidc mode)
+PORTABLE_MEM_ALLOWED_EMAIL_DOMAINS  oidc: comma-separated domains whose verified
+                          emails may create an account, e.g. acme.com,acme.io
 """
 
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 from memory import MemoryService
 
@@ -45,6 +48,7 @@ class Settings:
     oidc_audience: str | None = None
     session_secret: str | None = None
     session_ttl: int = 7 * 24 * 3600
+    allowed_email_domains: tuple[str, ...] = ()
 
     @property
     def mcp_url(self) -> str | None:
@@ -66,6 +70,9 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         oidc_client_secret=env.get("PORTABLE_MEM_OIDC_CLIENT_SECRET") or None,
         oidc_audience=env.get("PORTABLE_MEM_OIDC_AUDIENCE") or (f"{public_url}/mcp" if public_url else None),
         session_secret=env.get("PORTABLE_MEM_SESSION_SECRET") or None,
+        allowed_email_domains=tuple(
+            d.strip().lower().lstrip("@") for d in env.get("PORTABLE_MEM_ALLOWED_EMAIL_DOMAINS", "").split(",") if d.strip()
+        ),
     )
     if settings.auth not in AUTH_MODES:
         raise ValueError(f"PORTABLE_MEM_AUTH must be one of {AUTH_MODES}")
@@ -83,6 +90,11 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         ]
         if missing:
             raise ValueError(f"PORTABLE_MEM_AUTH=oidc needs {', '.join(missing)}")
+        # Session cookies and OAuth redirects over plain HTTP can be stolen in
+        # transit; only a local test setup gets away with it.
+        url = urlparse(settings.public_url)
+        if url.scheme != "https" and url.hostname not in ("localhost", "127.0.0.1"):
+            raise ValueError("PORTABLE_MEM_PUBLIC_URL must be https:// in oidc mode")
     return settings
 
 
@@ -121,7 +133,13 @@ def _qdrant_index(url: str, env: Mapping[str, str]):
 
 
 def _fastembed(model: str, env: Mapping[str, str]):
-    from adapters.embedder.fastembed import FastEmbedEmbedder
+    try:
+        from adapters.embedder.fastembed import FastEmbedEmbedder
+    except ImportError as e:
+        raise ValueError(
+            "the fastembed embedder isn't installed (extra: fastembed); "
+            "install it or set PORTABLE_MEM_EMBEDDER=openai:<model>"
+        ) from e
 
     return FastEmbedEmbedder(model)
 
