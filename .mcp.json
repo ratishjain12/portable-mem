@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "portable-mem": {
+      "command": "uv",
+      "args": ["run", "portable-mem"],
+      "env": {
+        "PORTABLE_MEM_AGENT": "claude-code"
+      }
+    }
+  }
+}

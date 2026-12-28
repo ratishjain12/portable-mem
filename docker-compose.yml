@@ -1,0 +1,22 @@
+# Local backends for development and the contract tests:
+#   docker compose up -d
+#   PORTABLE_MEM_TEST_PG_URL=postgresql://mem:mem@localhost:54329/mem \
+#   PORTABLE_MEM_TEST_QDRANT_URL=http://localhost:63333 uv run pytest
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: mem
+      POSTGRES_PASSWORD: mem
+      POSTGRES_DB: mem
+    ports: ["54329:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports: ["63333:6333"]
+    volumes: [qdrantdata:/qdrant/storage]
+
+volumes:
+  pgdata:
+  qdrantdata:
